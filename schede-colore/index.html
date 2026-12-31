@@ -415,18 +415,26 @@ async function importBackup(file) {
   try {
     for (const ic of arr) {
       if (!ic || !ic.id) continue;
-      const vis = Array.isArray(ic.visite) ? ic.visite.filter(v => v && v.id) : [];
       const ex = clienti.find(c => c.id === ic.id);
-      if (!ex) { await saveRaw({ ...ic, visite: vis }); nuove++; continue; }
-      let changed = false;
-      const ids = new Set((ex.visite || []).map(v => v.id));
-      ex.visite = ex.visite || [];
-      for (const v of vis) if (!ids.has(v.id)) { ex.visite.push(v); changed = true; }
-      if ((ic.aggiornato || 0) > (ex.aggiornato || 0)) {
-        ['nome', 'cognome', 'telefono', 'note'].forEach(k => ex[k] = ic[k] || '');
-        ex.aggiornato = ic.aggiornato; changed = true;
+      const visite = [...(ex?.visite || [])];
+      const ids = new Set(visite.map(v => v.id));
+      for (const v of Array.isArray(ic.visite) ? ic.visite : []) {
+        if (!v || !v.id || ids.has(v.id)) continue;
+        visite.push(v);
+        ids.add(v.id);
       }
-      if (changed) { await saveRaw(ex); agg++; }
+      if (!ex) { await saveRaw({ ...ic, visite }); nuove++; continue; }
+
+      const aggiornaDati = (ic.aggiornato || 0) > (ex.aggiornato || 0);
+      if (!aggiornaDati && visite.length === (ex.visite || []).length) continue;
+
+      const cliente = { ...ex, visite };
+      if (aggiornaDati) {
+        ['nome', 'cognome', 'telefono', 'note'].forEach(k => cliente[k] = ic[k] || '');
+        cliente.aggiornato = ic.aggiornato;
+      }
+      await saveRaw(cliente);
+      agg++;
     }
   } catch (e) { return msg('Errore durante il ripristino: ' + e.message, true); }
   const t = `Fatto ✓ Clienti aggiunte: ${nuove}. Clienti aggiornate: ${agg}.`;
